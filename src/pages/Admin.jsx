@@ -313,9 +313,10 @@ function NewsletterTab() {
       .then((c) => alive && setLiveCounts(c))
       .catch((e) => {
         if (!alive) return
+        console.error('Audience counts failed:', e)
         setLiveCounts(null)
         setCountsErr(
-          'Live audience counts could not load — the numbers below count only subscribers and past customers. Re-run "supabase functions deploy send-broadcast" so signup accounts are included.',
+          `Live audience counts could not load (${e.message}) — the numbers below count only subscribers and past customers.`,
         )
       })
     return () => {
