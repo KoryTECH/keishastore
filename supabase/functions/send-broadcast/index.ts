@@ -157,22 +157,25 @@ Deno.serve(async (req) => {
 // Audience gathering — subscribers ∪ order emails ∪ signup emails
 // ------------------------------------------------------------
 async function gatherAudienceCounts(service: any) {
-  const emails = new Set<string>()
+  // "Subscribers" = the newsletter form only. "Everyone" adds past
+  // customers and every signup account on top. Separate sets keep
+  // the two audiences honest (a Set has no .filter — spread first).
+  const subscriberSet = new Set<string>()
+  const orderSet = new Set<string>()
 
   const { data: subs } = await service
     .from('subscribers')
     .select('email')
     .order('created_at', { ascending: true })
-  ;(subs ?? []).forEach((s: { email: string }) => emails.add(s.email.toLowerCase()))
+  ;(subs ?? []).forEach((s: { email: string }) => subscriberSet.add(s.email.toLowerCase()))
 
   const { data: orders } = await service.from('orders').select('email')
-  ;(orders ?? []).forEach((o: { email: string }) => emails.add(o.email.toLowerCase()))
-
-  const subscriberEmails = [...emails]
+  ;(orders ?? []).forEach((o: { email: string }) => orderSet.add(o.email.toLowerCase()))
 
   // every signup account (auth.users), paged with the service client.
   // NOTE: listUsers returns a wrapper ({ users: [...] }) in current
   // supabase-js — handle both shapes defensively.
+  const accountSet = new Set<string>()
   const perPage = 200
   let page = 1
   while (true) {
@@ -180,13 +183,16 @@ async function gatherAudienceCounts(service: any) {
     if (error || !pageData) break
     const list = Array.isArray(pageData) ? pageData : (pageData.users ?? [])
     ;(list as Array<{ email?: string | null }>).forEach((u) => {
-      if (u.email) emails.add(u.email.toLowerCase())
+      if (u.email) accountSet.add(u.email.toLowerCase())
     })
     if (list.length < perPage) break
     page += 1
   }
 
-  const everyone = [...emails.filter((e) => EMAIL_RE.test(e))]
+  const everyoneSet = new Set<string>([...subscriberSet, ...orderSet, ...accountSet])
+
+  const subscriberEmails = [...subscriberSet].filter((e) => EMAIL_RE.test(e))
+  const everyone = [...everyoneSet].filter((e) => EMAIL_RE.test(e))
 
   return {
     subscriberEmails,
